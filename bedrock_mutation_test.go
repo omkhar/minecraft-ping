@@ -210,6 +210,36 @@ func TestResolveBedrockCandidatesAllowsPublicLiteralByDefault(t *testing.T) {
 	}
 }
 
+func TestResolveBedrockCandidatesRejectsNonPublicIPv6LiteralsWithZone(t *testing.T) {
+	t.Parallel()
+
+	for _, literal := range nonPublicIPv6Literals {
+		for _, host := range []string{literal, literal + "%eth0", literal + "%2"} {
+			t.Run(host, func(t *testing.T) {
+				t.Parallel()
+
+				_, err := pingClient{}.resolveBedrockCandidates(context.Background(), targetSpec{Host: host}, pingOptions{})
+				if err == nil || !strings.Contains(err.Error(), "non-public address") {
+					t.Fatalf("resolveBedrockCandidates(%q) error = %v, want non-public address rejection", host, err)
+				}
+			})
+		}
+	}
+}
+
+func TestResolveBedrockCandidatesKeepsZoneWithOptIn(t *testing.T) {
+	t.Parallel()
+
+	candidates, err := pingClient{}.resolveBedrockCandidates(context.Background(), targetSpec{Host: "fe80::1%eth0"}, pingOptions{allowPrivateAddresses: true})
+	if err != nil {
+		t.Fatalf("resolveBedrockCandidates() error = %v", err)
+	}
+	want := "[fe80::1%eth0]:19133"
+	if len(candidates) != 1 || candidates[0].String() != want {
+		t.Fatalf("candidates = %v, want [%s]", candidates, want)
+	}
+}
+
 func TestPingBedrockCandidatesRejectsEmptyCandidateList(t *testing.T) {
 	t.Parallel()
 

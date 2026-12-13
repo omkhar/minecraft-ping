@@ -204,7 +204,8 @@ func mustParsePrefix(raw string) netip.Prefix {
 }
 
 func isNonPublicAddr(addr netip.Addr) bool {
-	addr = addr.Unmap()
+	// netip.Prefix.Contains is false for an address with a zone, so compare the address without it.
+	addr = addr.Unmap().WithZone("")
 	if !addr.IsValid() {
 		return true
 	}
