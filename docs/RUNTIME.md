@@ -10,6 +10,7 @@ Thus, a release binary does not require a separate Go installation.
 
 The staging container uses the `golang` image.
 [`docker/staging-minecraft.Dockerfile`](../docker/staging-minecraft.Dockerfile) pins the image tag and digest.
+The build in that image uses the Go version from `go.mod`, not the version in the image tag.
 
 The Linux package smoke tests use these container releases:
 
