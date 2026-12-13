@@ -63,6 +63,8 @@ and data types are technical names.
   `240.0.0.0/4`.
 - By default, the program rejects these IPv6 prefixes: `::/128`, `::1/128`,
   `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, and `ff00::/8`.
+  The filter also rejects an address in these prefixes that has a zone, for
+  example `fe80::1%eth0`.
 - `--allow-private` disables this address filter. Use this option only for a
   target that you trust.
 - An address-family option applies to literal targets and resolved addresses.

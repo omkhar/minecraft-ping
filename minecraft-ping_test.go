@@ -397,6 +397,37 @@ func TestResolveDialCandidatesRejectsHostsThatResolveOnlyToNonPublicAddresses(t 
 	}
 }
 
+// One address in each blocked IPv6 prefix. The tests add a zone to each one.
+var nonPublicIPv6Literals = []string{"::", "::1", "100::1", "2001:db8::1", "fd00::1", "fe80::1", "ff02::1"}
+
+func TestResolveDialCandidatesRejectsNonPublicIPv6LiteralsWithZone(t *testing.T) {
+	client := pingClient{}.withDefaults()
+
+	for _, literal := range nonPublicIPv6Literals {
+		for _, host := range []string{literal, literal + "%eth0", literal + "%2"} {
+			t.Run(host, func(t *testing.T) {
+				_, err := client.resolveDialCandidates(context.Background(), newEndpoint(host, defaultMinecraftPort), pingOptions{})
+				if err == nil || !strings.Contains(err.Error(), "non-public address") {
+					t.Fatalf("resolveDialCandidates(%q) error = %v, want non-public address rejection", host, err)
+				}
+			})
+		}
+	}
+}
+
+func TestResolveDialCandidatesKeepsZoneWithOptIn(t *testing.T) {
+	client := pingClient{}.withDefaults()
+
+	candidates, err := client.resolveDialCandidates(context.Background(), newEndpoint("fe80::1%eth0", defaultMinecraftPort), pingOptions{allowPrivateAddresses: true})
+	if err != nil {
+		t.Fatalf("resolveDialCandidates() error = %v", err)
+	}
+	want := "[fe80::1%eth0]:25565"
+	if len(candidates) != 1 || candidates[0].String() != want {
+		t.Fatalf("candidates = %v, want [%s]", candidates, want)
+	}
+}
+
 func TestDialCandidatesTriesCandidatesUntilSuccess(t *testing.T) {
 	successConn, peer := net.Pipe()
 	defer peer.Close()
