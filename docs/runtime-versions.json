@@ -39,6 +39,7 @@
     "github/codeql-action/init",
     "github/codeql-action/upload-sarif",
     "goreleaser/goreleaser-action",
+    "omkhar/slopgate",
     "ossf/scorecard-action",
     "release-drafter/release-drafter",
     "sigstore/cosign-installer",
