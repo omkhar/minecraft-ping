@@ -263,18 +263,14 @@ func TestRuntimeManifestMatchesRepository(t *testing.T) {
 	seenActions := make(map[string]bool)
 	var workflowPins []parsedWorkflowAction
 	var workflowContent strings.Builder
-	workflowRoot := filepath.Join(".github", "workflows")
-	err := filepath.WalkDir(workflowRoot, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() {
-			return walkErr
-		}
+	for _, path := range workflowRuntimeFiles(t) {
 		content := mustReadPath(t, path)
 		workflowContent.WriteString(content)
 		workflowContent.WriteByte('\n')
 		actions, runners, parseErr := parseWorkflowRuntime(content)
 		if parseErr != nil {
-			t.Errorf("%s: %v", filepath.Base(path), parseErr)
-			return nil
+			t.Errorf("%s: %v", path, parseErr)
+			continue
 		}
 		for _, action := range actions {
 			if !documentedActions[action.name] {
@@ -292,10 +288,6 @@ func TestRuntimeManifestMatchesRepository(t *testing.T) {
 			}
 			seenRunners[runner] = true
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if err := validateWorkflowActionPins(workflowPins); err != nil {
 		t.Error(err)

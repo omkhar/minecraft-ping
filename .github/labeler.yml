@@ -24,6 +24,7 @@ area/ci:
           - "scripts/sync_agent_surfaces.sh"
           - "scripts/verify_agent_surfaces.sh"
           - "scripts/verify_public_repo_surface.sh"
+          - ".github/actions/**"
           - ".github/workflows/**"
           - ".github/labeler.yml"
           - ".github/release-drafter.yml"

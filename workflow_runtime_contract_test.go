@@ -23,21 +23,46 @@ type parsedWorkflowAction struct {
 }
 
 func TestWorkflowRuntimeSyntaxIsUnambiguous(t *testing.T) {
-	err := filepath.WalkDir(filepath.Join(".github", "workflows"), func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() {
+	for _, path := range workflowRuntimeFiles(t) {
+		if _, _, err := parseWorkflowRuntime(mustReadPath(t, path)); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+// workflowRuntimeFiles lists the workflows and the composite actions that hold pins for them.
+func workflowRuntimeFiles(t *testing.T) []string {
+	t.Helper()
+	var paths []string
+	for _, folder := range []string{"workflows", "actions"} {
+		err := filepath.WalkDir(filepath.Join(".github", folder), func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr == nil && !entry.IsDir() {
+				paths = append(paths, path)
+			}
 			return walkErr
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		content, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		if _, _, parseErr := parseWorkflowRuntime(string(content)); parseErr != nil {
-			t.Errorf("%s: %v", filepath.Base(path), parseErr)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	}
+	return paths
+}
+
+func TestWorkflowRuntimeParserReadsCompositeActions(t *testing.T) {
+	sha := "3d3c42e5aac5ba805825da76410c181273ba90b1"
+	action := "name: test\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@" + sha + " # v7.0.1\n"
+	want := parsedWorkflowAction{name: "actions/checkout", sha: sha, version: "v7.0.1"}
+	actions, runners, err := parseWorkflowRuntime(action)
+	if err != nil || len(runners) != 0 || !slices.Equal(actions, []parsedWorkflowAction{want}) {
+		t.Fatalf("parseWorkflowRuntime = %+v, %v, %v, want only %+v", actions, runners, err, want)
+	}
+	if _, _, err := parseWorkflowRuntime(strings.Replace(action, sha, "main", 1)); err == nil {
+		t.Fatal("parseWorkflowRuntime accepted a composite action without a commit SHA")
+	}
+
+	workflow := "jobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: $/.github/actions/slopgate\n"
+	if actions, _, err := parseWorkflowRuntime(workflow); err != nil || len(actions) != 0 {
+		t.Fatalf("parseWorkflowRuntime actions = %+v, error = %v, want no action from another repository", actions, err)
 	}
 }
 
@@ -384,7 +409,8 @@ func workflowActions(node *yaml.Node) ([]parsedWorkflowAction, error) {
 		if value.Kind != yaml.ScalarNode {
 			return fmt.Errorf("line %d has a non-scalar action reference", value.Line)
 		}
-		if strings.HasPrefix(value.Value, "./") {
+		// These actions are in this repository. The tests read their pins from .github/actions.
+		if strings.HasPrefix(value.Value, "./") || strings.HasPrefix(value.Value, "$/.github/actions/") {
 			return nil
 		}
 		separator := strings.LastIndexByte(value.Value, '@')
@@ -398,6 +424,30 @@ func workflowActions(node *yaml.Node) ([]parsedWorkflowAction, error) {
 		version := strings.TrimSpace(strings.TrimPrefix(value.LineComment, "#"))
 		actions = append(actions, parsedWorkflowAction{name: name, sha: sha, version: version})
 		return nil
+	}
+	appendSteps := func(steps *yaml.Node) error {
+		if steps.Kind != yaml.SequenceNode {
+			return fmt.Errorf("line %d has non-sequence steps", steps.Line)
+		}
+		for _, step := range steps.Content {
+			if step.Kind != yaml.MappingNode {
+				return fmt.Errorf("line %d has a non-mapping step", step.Line)
+			}
+			if uses, ok := workflowMapValue(step, "uses"); ok {
+				if err := appendAction(uses); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if runs, ok := workflowMapValue(node, "runs"); ok {
+		steps, ok := workflowMapValue(runs, "steps")
+		if !ok {
+			return nil, fmt.Errorf("line %d is not a composite action", runs.Line)
+		}
+		err := appendSteps(steps)
+		return actions, err
 	}
 	jobs, ok := workflowMapValue(node, "jobs")
 	if !ok {
@@ -420,24 +470,17 @@ func workflowActions(node *yaml.Node) ([]parsedWorkflowAction, error) {
 		if !ok {
 			continue
 		}
-		if steps.Kind != yaml.SequenceNode {
-			return nil, fmt.Errorf("line %d has non-sequence steps", steps.Line)
-		}
-		for _, step := range steps.Content {
-			if step.Kind != yaml.MappingNode {
-				return nil, fmt.Errorf("line %d has a non-mapping step", step.Line)
-			}
-			if uses, ok := workflowMapValue(step, "uses"); ok {
-				if err := appendAction(uses); err != nil {
-					return nil, err
-				}
-			}
+		if err := appendSteps(steps); err != nil {
+			return nil, err
 		}
 	}
 	return actions, nil
 }
 
 func workflowRunnerValues(root *yaml.Node) ([]string, error) {
+	if _, ok := workflowMapValue(root, "runs"); ok {
+		return nil, nil // A composite action runs in the job that calls it.
+	}
 	jobs, ok := workflowMapValue(root, "jobs")
 	if !ok || jobs.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("workflow has no jobs mapping")

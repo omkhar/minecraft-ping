@@ -94,6 +94,7 @@ scan_paths=(
   ".github/pull_request_template.md"
   ".github/release-drafter.yml"
   ".github/goreleaser-version.txt"
+  ".github/actions"
   ".github/workflows"
   ".agents/skills"
   ".claude/skills"
