@@ -9,6 +9,7 @@ Earlier tags exist in git history, but the changelog starts with the current pub
 
 ## Unreleased
 
+- Moved the pins of the `slopgate` check to `.github/actions/slopgate/action.yml` and changed slopgate to 2.1.0. The check does the same work on each pull request.
 - Changed the Dependabot cooldown from 7 days to 5 days. The `golang` image still has no cooldown.
 - Fixed the default address filter for IPv6 literals with a zone. Before, the filter did not reject a zoned literal in a rejected IPv6 prefix, such as `::1%x` or `fe80::1%eth0`. The program connected to it without `--allow-private`. The filter now compares the address without its zone. `--allow-private` still keeps the zone.
 - Bumped the Go toolchain in `go.mod` to 1.27.5. This removes the GO-2026-7038 finding that govulncheck reported on each pull request. The staging image now builds with the Go version that `go.mod` names, and Dependabot no longer delays `golang` image updates.
