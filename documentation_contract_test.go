@@ -18,7 +18,7 @@ type documentedContainer struct {
 
 // runtimeManifest lists the runtime inventory. It does not repeat values that
 // Dependabot updates: go.mod has the Go version, the staging Dockerfile has the
-// image tag and digest, and each workflow "uses:" line has the action SHA and
+// image tag and digest, and each "uses:" line in .github/actions has the action SHA and
 // release tag. The tests read those values from their source files.
 type runtimeManifest struct {
 	StagingImage           string                         `json:"staging_image"`

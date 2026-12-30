@@ -60,7 +60,7 @@ CI fails if these values do not agree with the repository.
 The inventory does not copy values that Dependabot changes.
 The tests read the Go version from `go.mod`.
 The tests read the staging image tag and digest from the Dockerfile.
-The tests read each action SHA and release tag from its workflow `uses:` line.
+The tests read each action SHA and release tag from its `uses:` line in `.github/actions`.
 The tests require a full commit SHA and a full `vX.Y.Z` tag comment on each `uses:` line.
 All actions from one repository must use the same SHA and tag.
 Thus, a Dependabot update does not need a manual inventory change.

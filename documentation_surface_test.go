@@ -599,13 +599,22 @@ func TestSupportedDistributionSurfaceMatchesGoReleaser(t *testing.T) {
 
 	releaseWorkflow := mustReadDocumentationFile(t, ".github/workflows/release.yml")
 	for _, required := range []string{
-		"actions/attest-build-provenance@",
+		"uses: $/.github/actions/attest-build-provenance\n",
 		".provenance.jsonl",
 		"Generate SPDX SBOMs",
 		`cosign sign-blob --yes --bundle "${sbom}.sigstore.json" "${sbom}"`,
 	} {
 		if !strings.Contains(releaseWorkflow, required) {
 			t.Errorf("release workflow does not contain %q", required)
+		}
+	}
+	attest := mustReadDocumentationFile(t, ".github/actions/attest-build-provenance/action.yml")
+	for _, required := range []string{
+		"uses: actions/attest-build-provenance@",
+		"subject-checksums: ${{ inputs.subject-checksums }}",
+	} {
+		if !strings.Contains(attest, required) {
+			t.Errorf("attest-build-provenance action does not contain %q", required)
 		}
 	}
 }
@@ -653,8 +662,8 @@ func TestBuildBinariesWorkflowKeepsBuildReleaseContract(t *testing.T) {
 	if _, ok := triggers.On["workflow_dispatch"]; !ok || len(workflow.On.Schedule) != 1 {
 		t.Error("workflow must run on workflow_dispatch and on one weekly schedule")
 	}
-	// Only a push may cancel an older push. Scheduled and manual runs wait.
-	if got, want := workflow.Concurrency.CancelInProgress, "${{ github.event_name == 'push' }}"; got != want {
+	// Only a push, and the start after a merge that acts as one, may cancel an older run. Scheduled and manual runs wait.
+	if got, want := workflow.Concurrency.CancelInProgress, "${{ github.event_name == 'push' || inputs.merged == true }}"; got != want {
 		t.Errorf("workflow cancel-in-progress = %q, want %q", got, want)
 	}
 	for job, want := range map[string]map[string]string{
@@ -686,11 +695,14 @@ func TestBuildBinariesWorkflowKeepsBuildReleaseContract(t *testing.T) {
 		`--target "${GITHUB_SHA}"`,
 		"--prerelease",
 		"--latest=false",
-		"persist-credentials: false",
+		"uses: $/.github/actions/checkout\n",
 	} {
 		if !strings.Contains(content, required) {
 			t.Errorf("build-binaries workflow does not contain %q", required)
 		}
+	}
+	if !strings.Contains(mustReadDocumentationFile(t, ".github/actions/checkout/action.yml"), "persist-credentials: false\n") {
+		t.Error("checkout action does not set persist-credentials to false")
 	}
 
 	// The workflow must never delete or replace a published build release or tag.

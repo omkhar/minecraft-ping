@@ -180,6 +180,19 @@ The package smoke script also asserts that the shipped binary reports the expect
 Release-archive integration probes both Java and Bedrock over IPv4 and IPv6.
 Intel macOS (`amd64`) is no longer part of the release-path validation matrix. `v2.0.6` is the final release that shipped a `Darwin_amd64` archive.
 
+## Dependabot Updates
+
+The `Dependabot Auto-Merge` workflow merges a Dependabot pull request after the required checks pass.
+It uses the token of the job, so it needs no stored key.
+A merge with that token starts no push workflow, so the last job starts each workflow that a push to `main` starts.
+It starts `Build Binaries` only for the paths that start it on a push. A test compares the two lists.
+
+That token cannot merge a change to a workflow file, so all action pins are in `.github/actions`.
+A test makes sure that no workflow file holds a pin of an external action.
+The Scorecard service accepts results only from a job that uses its actions directly.
+Thus the `Scorecard` workflow does not publish its results. It sends them only to code scanning.
+Only a release runs `actions/attest-build-provenance`. Examine the first release after an update of that pin.
+
 ## Release Automation
 
 GitHub Actions builds releases from GitHub-verified signed, annotated tags at the current `main` head.
@@ -199,6 +212,7 @@ Main branch builds:
 - The weekly run rebuilds only when `setup-go` resolves a Go toolchain that differs from the newest build.
 - A scheduled or manual build uses the run time in its version, so a rebuild of the same commit gets a higher version.
 - Scheduled and manual runs wait for a running push build. They do not cancel it.
+- The run that Dependabot Auto-Merge starts after a merge acts as a push. It cancels an older run.
 - The workflow runs `go test -short ./...` before it builds and publishes.
 - Refer to [docs/release-verification.md](release-verification.md#main-branch-builds) for the assets and the verification steps.
 

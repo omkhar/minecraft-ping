@@ -1,0 +1,19 @@
+name: Cache
+description: Hold the pin outside the workflow files, so that the token of a job can merge its update.
+
+inputs:
+  path:
+    description: The `path` input of actions/cache.
+    required: true
+  key:
+    description: The `key` input of actions/cache.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}

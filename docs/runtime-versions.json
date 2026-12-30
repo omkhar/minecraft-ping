@@ -28,7 +28,6 @@
     "actions/attest-build-provenance",
     "actions/cache",
     "actions/checkout",
-    "actions/create-github-app-token",
     "actions/dependency-review-action",
     "actions/download-artifact",
     "actions/labeler",
