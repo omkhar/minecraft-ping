@@ -653,8 +653,8 @@ func TestBuildBinariesWorkflowKeepsBuildReleaseContract(t *testing.T) {
 	if _, ok := triggers.On["workflow_dispatch"]; !ok || len(workflow.On.Schedule) != 1 {
 		t.Error("workflow must run on workflow_dispatch and on one weekly schedule")
 	}
-	// Only a push may cancel an older push. Scheduled and manual runs wait.
-	if got, want := workflow.Concurrency.CancelInProgress, "${{ github.event_name == 'push' }}"; got != want {
+	// Only a push, and the start after a merge that acts as one, may cancel an older run. Scheduled and manual runs wait.
+	if got, want := workflow.Concurrency.CancelInProgress, "${{ github.event_name == 'push' || inputs.merged == true }}"; got != want {
 		t.Errorf("workflow cancel-in-progress = %q, want %q", got, want)
 	}
 	for job, want := range map[string]map[string]string{

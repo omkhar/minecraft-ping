@@ -215,6 +215,7 @@ Main branch builds:
 - The weekly run rebuilds only when `setup-go` resolves a Go toolchain that differs from the newest build.
 - A scheduled or manual build uses the run time in its version, so a rebuild of the same commit gets a higher version.
 - Scheduled and manual runs wait for a running push build. They do not cancel it.
+- The run that Dependabot Auto-Merge starts after a merge acts as a push. It cancels an older run.
 - The workflow runs `go test -short ./...` before it builds and publishes.
 - Refer to [docs/release-verification.md](release-verification.md#main-branch-builds) for the assets and the verification steps.
 

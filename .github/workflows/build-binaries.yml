@@ -38,7 +38,7 @@ on:
 # and never cancel a push build.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' || inputs.merged == true }}
 
 permissions: {}
 

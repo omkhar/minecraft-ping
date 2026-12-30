@@ -162,7 +162,7 @@ jobs:
               head="$(gh api "${MAIN}" --jq .sha)" || head=unknown
               sleep "$((attempt * 5))"
               runs="$(gh api "repos/${GH_REPO}/actions/workflows/${workflow}/runs?branch=main&head_sha=${head}" \
-                --jq '[.workflow_runs[] | select(.event != "pull_request")] | length')" || continue
+                --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')" || continue
               if [[ "${runs}" != 0 ]]; then continue 2; fi
               if [[ "$(gh api "${MAIN}" --jq .sha)" != "${head}" ]]; then continue; fi
               # The build then takes its version from the commit time, as after a push.
