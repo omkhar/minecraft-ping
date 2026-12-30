@@ -141,7 +141,7 @@ It also runs each week and rebuilds when a new Go patch release is available.
 These builds do not replace the tagged releases. The newest `vX.Y.Z` release stays the latest release.
 
 - The tag is `build-<version>`.
-- The version is `<upstream>+git<YYYYMMDDHHMM>.g<sha7>`.
+- The version is `<upstream>+git<YYYYMMDDHHMMSS>.g<sha7>`.
   `<upstream>` is the newest `vX.Y.Z` tag without the `v`.
   A push build uses the UTC commit time. A scheduled or manual build uses the UTC run time.
   Thus a rebuild of the same commit gets a higher version.
