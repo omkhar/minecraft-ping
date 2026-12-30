@@ -91,9 +91,9 @@ jobs:
           # the same commit uses the run time, so its version is higher and
           # dpkg installs it.
           if [[ "${EVENT_NAME}" == "push" ]]; then
-            timestamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M HEAD)"
+            timestamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S HEAD)"
           else
-            timestamp="$(date -u +%Y%m%d%H%M)"
+            timestamp="$(date -u +%Y%m%d%H%M%S)"
           fi
           version="${upstream}+git${timestamp}.g$(git rev-parse --short=7 HEAD)"
 

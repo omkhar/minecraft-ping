@@ -682,8 +682,8 @@ func TestBuildBinariesWorkflowKeepsBuildReleaseContract(t *testing.T) {
 		// A push uses the commit time. A scheduled or manual rebuild uses the
 		// run time, so dpkg sees a higher version for the same commit.
 		`if [[ "${EVENT_NAME}" == "push" ]]; then`,
-		`timestamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M HEAD)"`,
-		`timestamp="$(date -u +%Y%m%d%H%M)"`,
+		`timestamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S HEAD)"`,
+		`timestamp="$(date -u +%Y%m%d%H%M%S)"`,
 		`reason="build-${version} already exists. This run does not replace it."`,
 		"Go toolchain: ${TOOLCHAIN}",
 		`cp "${deb}" "staged/${package}_${deb_version}_${arch}.deb"`,
