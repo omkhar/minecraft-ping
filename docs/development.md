@@ -187,14 +187,11 @@ It uses the token of the job, so it needs no stored key.
 A merge with that token starts no push workflow, so the last job starts each workflow that a push to `main` starts.
 It starts `Build Binaries` only for the paths that start it on a push. A test compares the two lists.
 
-That token cannot merge a change to a workflow file, so most action pins are in `.github/actions`.
-These pins stay in the workflow files, and a maintainer merges their updates:
-
-- `ossf/scorecard-action`, `actions/checkout`, and `github/codeql-action`.
-  The Scorecard service accepts results only from a job that uses these actions directly.
-- `actions/attest-build-provenance`, which makes the release provenance.
-
-Dependabot puts these pins in the `workflow-files` group, so they do not delay the other updates.
+That token cannot merge a change to a workflow file, so all action pins are in `.github/actions`.
+A test makes sure that no workflow file holds a pin of an external action.
+The Scorecard service accepts results only from a job that uses its actions directly.
+Thus the `Scorecard` workflow does not publish its results. It sends them only to code scanning.
+Only a release runs `actions/attest-build-provenance`. Examine the first release after an update of that pin.
 
 ## Release Automation
 

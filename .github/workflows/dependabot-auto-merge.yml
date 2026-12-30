@@ -57,7 +57,7 @@ jobs:
           fi
           # The paths that start build-binaries.yml on a push to main. A build publishes a release.
           # A test compares this pattern with that workflow.
-          paths='\.go$|^(go\.mod|go\.sum|LICENSE|README\.md|\.goreleaser\.yml|\.github/goreleaser-version\.txt)$|^(cmd|internal|man)/|^\.github/actions/(cosign|download-artifact|goreleaser|setup-go|upload-artifact)/'
+          paths='\.go$|^(go\.mod|go\.sum|LICENSE|README\.md|\.goreleaser\.yml|\.github/goreleaser-version\.txt)$|^(cmd|internal|man)/|^\.github/actions/(checkout|cosign|download-artifact|goreleaser|setup-go|upload-artifact)/'
           build=false
           if grep -v '_test\.go$' <<<"${files}" | grep -E "${paths}" >/dev/null; then
             build=true

@@ -32,10 +32,9 @@ jobs:
       actions: read # Read referenced action metadata during workflow auditing.
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
           fetch-depth: 0
-          persist-credentials: false
       - name: Set up Go
         uses: $/.github/actions/setup-go
         with:
@@ -153,10 +152,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
           fetch-depth: 0
-          persist-credentials: false
       - name: Set up Go
         uses: $/.github/actions/setup-go
         with:
@@ -195,9 +193,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - uses: $/.github/actions/checkout
       - name: Set up Go
         uses: $/.github/actions/setup-go
         with:
@@ -216,10 +212,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
           fetch-depth: 0
-          persist-credentials: false
       - name: Set up Go
         uses: $/.github/actions/setup-go
         with:

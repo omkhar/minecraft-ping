@@ -1,0 +1,23 @@
+name: Run Scorecard
+description: Hold the pin outside the workflow files, so that the token of a job can merge its update.
+
+inputs:
+  results_file:
+    description: The `results_file` input of ossf/scorecard-action.
+    required: true
+  results_format:
+    description: The `results_format` input of ossf/scorecard-action.
+    required: true
+  publish_results:
+    description: The `publish_results` input of ossf/scorecard-action.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Run Scorecard
+      uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+      with:
+        results_file: ${{ inputs.results_file }}
+        results_format: ${{ inputs.results_format }}
+        publish_results: ${{ inputs.publish_results }}

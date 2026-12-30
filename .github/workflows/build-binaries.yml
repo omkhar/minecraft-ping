@@ -18,6 +18,7 @@ on:
       - ".goreleaser.yml"
       - ".github/goreleaser-version.txt"
       - ".github/workflows/build-binaries.yml"
+      - ".github/actions/checkout/**"
       - ".github/actions/cosign/**"
       - ".github/actions/download-artifact/**"
       - ".github/actions/goreleaser/**"
@@ -58,10 +59,9 @@ jobs:
       upstream: ${{ steps.gate.outputs.upstream }}
       version: ${{ steps.gate.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Read the go.mod Go version
         id: gomod
