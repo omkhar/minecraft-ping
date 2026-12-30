@@ -37,12 +37,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache Go lint tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: $/.github/actions/cache
         with:
           path: ~/go/bin
           key: go-tools-lint-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ env.ACTIONLINT_VERSION }}-${{ env.STATICCHECK_VERSION }}-${{ env.INEFFASSIGN_VERSION }}-${{ env.GOCRITIC_VERSION }}-${{ env.GOIMPORTS_MODULE_VERSION }}-${{ env.DEADCODE_VERSION }}
@@ -134,10 +134,7 @@ jobs:
       - name: Run gocritic
         run: '"$(go env GOPATH)/bin/gocritic" check ./...'
       - name: Run zizmor
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          advanced-security: false
-          persona: auditor
+        uses: $/.github/actions/zizmor
 
   dependency-review:
     name: dependency-review
@@ -148,9 +145,7 @@ jobs:
       pull-requests: read # Read the pull request manifest diff for dependency review.
     steps:
       - name: Dependency review
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: low
+        uses: $/.github/actions/dependency-review
 
   ci-security:
     name: ci-security
@@ -163,12 +158,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache Go security tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: $/.github/actions/cache
         with:
           path: ~/go/bin
           key: go-tools-security-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ env.GOVULNCHECK_VERSION }}-${{ env.GOSEC_VERSION }}-${{ env.GITLEAKS_VERSION }}
@@ -204,7 +199,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
@@ -226,12 +221,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache go-mutesting binary
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: $/.github/actions/cache
         with:
           path: ~/go/bin/go-mutesting
           key: go-mutesting-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ env.GO_MUTESTING_VERSION }}

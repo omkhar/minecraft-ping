@@ -1,0 +1,10 @@
+name: Dependency review
+description: Hold the pin outside the workflow files, so that the token of a job can merge its update.
+
+runs:
+  using: composite
+  steps:
+    - name: Dependency review
+      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      with:
+        fail-on-severity: low

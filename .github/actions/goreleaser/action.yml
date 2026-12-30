@@ -1,0 +1,20 @@
+name: Run GoReleaser
+description: Hold the pin outside the workflow files, so that the token of a job can merge its update.
+
+inputs:
+  version:
+    description: The `version` input of goreleaser/goreleaser-action.
+    required: true
+  args:
+    description: The `args` input of goreleaser/goreleaser-action.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run GoReleaser
+      uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+      with:
+        distribution: goreleaser
+        version: ${{ inputs.version }}
+        args: ${{ inputs.args }}

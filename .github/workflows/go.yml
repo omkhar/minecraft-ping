@@ -36,12 +36,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache Go lint tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: $/.github/actions/cache
         with:
           path: ~/go/bin
           key: go-tools-lint-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ env.ACTIONLINT_VERSION }}-${{ env.STATICCHECK_VERSION }}-${{ env.INEFFASSIGN_VERSION }}-${{ env.GOCRITIC_VERSION }}-${{ env.GOIMPORTS_MODULE_VERSION }}-${{ env.DEADCODE_VERSION }}
@@ -133,10 +133,7 @@ jobs:
       - name: Run gocritic
         run: '"$(go env GOPATH)/bin/gocritic" check ./...'
       - name: Run zizmor
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          advanced-security: false
-          persona: auditor
+        uses: $/.github/actions/zizmor
 
   ci-security:
     name: ci-security
@@ -149,12 +146,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache Go security tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: $/.github/actions/cache
         with:
           path: ~/go/bin
           key: go-tools-security-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ env.GOVULNCHECK_VERSION }}-${{ env.GOSEC_VERSION }}-${{ env.GITLEAKS_VERSION }}
@@ -190,7 +187,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
@@ -227,7 +224,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
@@ -250,7 +247,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: false
@@ -263,9 +260,8 @@ jobs:
           goreleaser_version="$(bash scripts/read_goreleaser_version.sh)"
           GOTOOLCHAIN="$(go env GOVERSION)" go install "github.com/goreleaser/goreleaser/v2@${goreleaser_version}"
       - name: Build snapshot release artifacts
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        uses: $/.github/actions/goreleaser
         with:
-          distribution: goreleaser
           version: ${{ steps.goreleaser_version.outputs.value }}
           args: release --snapshot --clean --skip=sign
       - name: Smoke test release archives
@@ -273,7 +269,7 @@ jobs:
       - name: Check release reproducibility
         run: scripts/release_reproducibility.sh dist
       - name: Upload snapshot release artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/.github/actions/upload-artifact
         with:
           name: release-dist
           path: dist
@@ -299,7 +295,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download snapshot release artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: $/.github/actions/download-artifact
         with:
           name: release-dist
           path: dist
@@ -348,12 +344,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Download snapshot release artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: $/.github/actions/download-artifact
         with:
           name: release-dist
           path: dist

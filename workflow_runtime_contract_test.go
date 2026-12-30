@@ -48,6 +48,77 @@ func workflowRuntimeFiles(t *testing.T) []string {
 	return paths
 }
 
+// TestDependabotMergeStartsMainWorkflows checks the job that takes the place of a push.
+// A merge with the token of a job starts no push workflow.
+func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
+	merge := mustReadPath(t, filepath.Join(".github", "workflows", "dependabot-auto-merge.yml"))
+	list := regexp.MustCompile(`(?m)^ +workflows=\(([^)]*)\)$`).FindStringSubmatch(merge)
+	paths := regexp.MustCompile(`(?m)^ +paths='([^']+)'$`).FindStringSubmatch(merge)
+	if list == nil || paths == nil {
+		t.Fatal("dependabot-auto-merge.yml has no workflow list or no path pattern")
+	}
+	buildPaths := regexp.MustCompile(paths[1])
+	started := strings.Fields(list[1])
+	var onPush []string
+	files, err := filepath.Glob(filepath.Join(".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		var workflow struct {
+			On map[string]yaml.Node `yaml:"on"`
+		}
+		if err := yaml.Unmarshal([]byte(mustReadPath(t, file)), &workflow); err != nil {
+			t.Fatal(err)
+		}
+		push, ok := workflow.On["push"]
+		if !ok {
+			continue
+		}
+		var trigger struct {
+			Branches []string `yaml:"branches"`
+			Paths    []string `yaml:"paths"`
+		}
+		if err := push.Decode(&trigger); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(trigger.Branches, "main") {
+			continue
+		}
+		name := filepath.Base(file)
+		if _, ok := workflow.On["workflow_dispatch"]; !ok {
+			t.Errorf("%s has no workflow_dispatch, so a Dependabot merge cannot start it", name)
+		}
+		if len(trigger.Paths) == 0 {
+			onPush = append(onPush, name)
+			continue
+		}
+		if name != "build-binaries.yml" {
+			t.Errorf("%s has a path filter that dependabot-auto-merge.yml does not know", name)
+			continue
+		}
+		for _, glob := range trigger.Paths {
+			// The token cannot merge a workflow file. grep removes the test files.
+			if glob == "!**_test.go" || strings.HasPrefix(glob, ".github/workflows/") {
+				continue
+			}
+			if sample := strings.ReplaceAll(glob, "**", "a/b"); !buildPaths.MatchString(sample) {
+				t.Errorf("a merge that changes %s does not start %s", sample, name)
+			}
+		}
+	}
+	slices.Sort(onPush)
+	slices.Sort(started)
+	if !slices.Equal(started, onPush) {
+		t.Errorf("a Dependabot merge starts %v, a push to main starts %v", started, onPush)
+	}
+	for _, path := range []string{"docker/staging-minecraft.Dockerfile", "docs/releasing.md", ".github/actions/zizmor/action.yml"} {
+		if buildPaths.MatchString(path) {
+			t.Errorf("a merge that changes only %s starts a build", path)
+		}
+	}
+}
+
 func TestWorkflowRuntimeParserReadsCompositeActions(t *testing.T) {
 	sha := "3d3c42e5aac5ba805825da76410c181273ba90b1"
 	action := "name: test\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@" + sha + " # v7.0.1\n"

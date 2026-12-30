@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
@@ -48,12 +48,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache go-mutesting binary
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: $/.github/actions/cache
         with:
           path: ~/go/bin/go-mutesting
           key: go-mutesting-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ env.GO_MUTESTING_VERSION }}
