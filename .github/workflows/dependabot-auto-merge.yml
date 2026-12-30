@@ -17,61 +17,160 @@ concurrency:
 permissions: {}
 
 jobs:
-  dependabot:
-    name: Auto-Merge Dependabot PRs
+  route:
+    name: Decide whether to merge
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: >
       github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.sender.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false
+    permissions:
+      pull-requests: read # Read the commits and the files of the pull request.
+    outputs:
+      path: ${{ steps.route.outputs.path }}
+      build: ${{ steps.route.outputs.build }}
     steps:
-      - id: secrets
-        name: Check App secrets
+      # The token of a job cannot merge a change to a workflow file.
+      - id: route
+        name: Read the commits and the files
         env:
-          # A Dependabot-triggered run reads only Dependabot secrets.
-          APP_CLIENT_ID: ${{ secrets.AUTOMERGE_APP_CLIENT_ID }} # zizmor: ignore[secrets-outside-env] Dependabot runs read only Dependabot secrets
-          APP_PRIVATE_KEY: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }} # zizmor: ignore[secrets-outside-env] Dependabot runs read only Dependabot secrets
-        run: |
-          if [[ -z "${APP_CLIENT_ID}" || -z "${APP_PRIVATE_KEY}" ]]; then
-            echo "::notice::Dependabot auto-merge is inactive until AUTOMERGE_APP_CLIENT_ID and AUTOMERGE_APP_PRIVATE_KEY exist as Dependabot secrets."
-            exit 0
-          fi
-          echo "present=true" >> "${GITHUB_OUTPUT}"
-
-      # A merge made with github.token does not trigger the push-to-main build
-      # workflow. A merge made with the App token does.
-      - id: app-token
-        if: steps.secrets.outputs.present == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ secrets.AUTOMERGE_APP_CLIENT_ID }} # zizmor: ignore[secrets-outside-env] Dependabot runs read only Dependabot secrets
-          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }} # zizmor: ignore[secrets-outside-env] Dependabot runs read only Dependabot secrets
-          permission-contents: write
-          permission-pull-requests: write
-          # GitHub Actions bumps edit files under .github/workflows.
-          permission-workflows: write
-
-      - name: Enable auto-merge for Dependabot PR
-        if: steps.secrets.outputs.present == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+          PULL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-        # When two updates become mergeable together, the second can see
-        # "Base branch was modified" or a merge state GitHub is still
-        # recomputing. Both clear within seconds, so retry those briefly.
         run: |
-          for attempt in 1 2 3 4 5; do
-            if out=$(gh pr merge --auto --squash --delete-branch --match-head-commit "$SHA" "$PR_URL" 2>&1); then
-              printf '%s\n' "$out"
-              exit 0
+          files="$(gh api --paginate "${PULL}/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          commits="$(gh api --paginate "${PULL}/commits" --jq '.[] | "\(.sha) \(.author.login == "dependabot[bot]"
+            and .committer.login == "web-flow" and .commit.verification.verified == true)"')"
+          if [[ "${commits##*$'\n'}" != "${SHA} "* ]]; then
+            echo "::notice::The pull request has a newer head commit. The run for that commit decides."
+            path=none
+          elif grep -qv ' true$' <<<"${commits}"; then
+            echo "::notice::A commit is not a signed Dependabot commit. This workflow does not merge it."
+            path=none
+          elif grep -q '^\.github/workflows/' <<<"${files}"; then
+            echo "::notice::The update changes a workflow file. A person must merge this pull request."
+            path=none
+          else
+            path=token
+          fi
+          # The paths that start build-binaries.yml on a push to main. A build publishes a release.
+          # A test compares this pattern with that workflow.
+          paths='\.go$|^(go\.mod|go\.sum|LICENSE|README\.md|\.goreleaser\.yml|\.github/goreleaser-version\.txt)$|^(cmd|internal|man)/|^\.github/actions/(checkout|cosign|download-artifact|goreleaser|setup-go|upload-artifact)/'
+          build=false
+          if grep -v '_test\.go$' <<<"${files}" | grep -E "${paths}" >/dev/null; then
+            build=true
+          fi
+          printf '%s\n' "path=${path}" "build=${build}" >> "${GITHUB_OUTPUT}"
+
+  # This job checks out nothing and runs no code from the pull request. It merges by itself:
+  # auto-merge could merge after the job ends, and then no workflow starts on main.
+  token:
+    name: Merge with the token of the job
+    needs: route
+    if: needs.route.outputs.path == 'token'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # Merge the update.
+      pull-requests: write # Merge the update.
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    steps:
+      - id: merge
+        name: Merge after the required checks pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+          PULL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        # GitHub refuses the merge until each required check passes on this head commit.
+        # Without a required check it would merge at once, so the job stops first.
+        run: |
+          classic="$(gh api "${REPO}/branches/main" --jq '.protection.required_status_checks.checks | length')"
+          rules="$(gh api "${REPO}/rules/branches/main" --jq '[.[] | select(.type == "required_status_checks")
+            | .parameters.required_status_checks[]] | length')"
+          if ((classic + rules == 0)); then
+            echo "::error::main requires no status check, so this job does not merge."
+            exit 1
+          fi
+          answer=""
+          for _ in {1..80}; do
+            # The merge call names the head commit but not the base, so a changed base must stop it.
+            base="$(gh api "${PULL}" --jq .base.ref)" || { sleep 15; continue; }
+            if [[ "${base}" != main ]]; then
+              echo "::error::The pull request no longer targets main."
+              exit 1
             fi
-            printf '%s\n' "$out" >&2
-            case "$out" in
-              *"Base branch was modified"* | *"is in unstable status"* | *"is in clean status"* | *"is in unknown status"*)
-                [[ "$attempt" -lt 5 ]] && sleep $((attempt * 10)) ;;
-              *) exit 1 ;;
+            if answer="$(gh api -X PUT "${PULL}/merge" -f merge_method=squash -f sha="${SHA}" 2>&1)"; then
+              echo "merged=true" >> "${GITHUB_OUTPUT}"; exit 0
+            fi
+            state="$(gh api "${PULL}" --jq 'if .merged then "merged by \(.merged_by.login)" else .state end')" || state=unknown
+            case "${state}" in
+              "merged by github-actions[bot]") echo "merged=true" >> "${GITHUB_OUTPUT}"; exit 0 ;;
+              # The merge of a person starts the workflows itself.
+              merged* | closed) exit 0 ;;
             esac
+            sleep 15
           done
+          printf '%s\n' "${answer}" >&2
+          echo "::error::The pull request did not merge in 20 minutes. Run this job again after the checks pass."
           exit 1
+      # GitHub does not delete the branch after a merge with this token, and Dependabot does so only at times.
+      - name: Delete the merged branch
+        if: steps.merge.outputs.merged == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}.git
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        # The lease names the merged commit, so a branch with newer work stays. The empty repository holds no code.
+        run: |
+          if [[ "${BRANCH}" != dependabot/* ]]; then exit 0; fi
+          git init -q
+          git -c credential.helper='!gh auth git-credential' push --force-with-lease="refs/heads/${BRANCH}:${SHA}" \
+            "${URL}" ":refs/heads/${BRANCH}" || echo "::notice::The branch was not deleted. The lines above say why."
+
+  # A merge with the token of a job starts no push workflow. A dispatch is the exception.
+  main-workflows:
+    name: Start the workflows on main
+    needs: [route, token]
+    if: always() && needs.token.outputs.merged == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: write # Read the runs and start the workflows.
+      contents: read # Read the head of main.
+    steps:
+      - name: Start each workflow that a push to main starts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD: ${{ needs.route.outputs.build }}
+          MAIN: repos/${{ github.repository }}/commits/heads/main
+        run: |
+          failed=0
+          workflows=(codeql.yml go.yml release-drafter.yml scorecard.yml)
+          if [[ "${BUILD}" == true ]]; then workflows+=(build-binaries.yml); fi
+          for workflow in "${workflows[@]}"; do
+            for attempt in 1 2 3 4 5; do
+              # A run starts on the head of main. When main moved on, that commit holds this update too.
+              # The pause lets a push to that head, or an earlier try, show its run, so that it gets no second one.
+              head="$(gh api "${MAIN}" --jq .sha)" || head=unknown
+              sleep "$((attempt * 5))"
+              runs="$(gh api "repos/${GH_REPO}/actions/workflows/${workflow}/runs?branch=main&head_sha=${head}" \
+                --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')" || continue
+              if [[ "${runs}" != 0 ]]; then continue 2; fi
+              if [[ "$(gh api "${MAIN}" --jq .sha)" != "${head}" ]]; then continue; fi
+              # The build then takes its version from the commit time, as after a push.
+              inputs=()
+              if [[ "${workflow}" == build-binaries.yml ]]; then inputs=(-f merged=true); fi
+              if gh workflow run "${workflow}" --ref main "${inputs[@]}"; then continue 2; fi
+            done
+            echo "::error::${workflow} did not start on main."
+            failed=1
+          done
+          exit "${failed}"

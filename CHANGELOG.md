@@ -9,6 +9,8 @@ Earlier tags exist in git history, but the changelog starts with the current pub
 
 ## Unreleased
 
+- Changed the Dependabot auto-merge workflow to use the token of the job. It no longer needs a GitHub App key. All action pins moved to `.github/actions`, because that token cannot merge a change to a workflow file. After a merge, the workflow starts the workflows that a push to `main` starts.
+- Changed the `Scorecard` workflow. It no longer publishes its results to the Scorecard service. It still sends them to code scanning.
 - Moved the pins of the `slopgate` check to `.github/actions/slopgate/action.yml` and changed slopgate to 2.1.0. The check does the same work on each pull request.
 - Changed the Dependabot cooldown from 7 days to 5 days. The `golang` image still has no cooldown.
 - Fixed the default address filter for IPv6 literals with a zone. Before, the filter did not reject a zoned literal in a rejected IPv6 prefix, such as `::1%x` or `fe80::1%eth0`. The program connected to it without `--allow-private`. The filter now compares the address without its zone. `--allow-private` still keeps the zone.

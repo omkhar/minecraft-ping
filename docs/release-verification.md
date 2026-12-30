@@ -143,7 +143,7 @@ These builds do not replace the tagged releases. The newest `vX.Y.Z` release sta
 - The tag is `build-<version>`.
 - The version is `<upstream>+git<YYYYMMDDHHMMSS>.g<sha7>`.
   `<upstream>` is the newest `vX.Y.Z` tag without the `v`.
-  A push build uses the UTC commit time. A scheduled or manual build uses the UTC run time.
+  A build of a merge uses the UTC commit time. A scheduled or manual build uses the UTC run time.
   Thus a rebuild of the same commit gets a higher version.
 - The workflow does not delete or replace a published build.
 - Linux packages use `minecraft-ping_<version>_<arch>.deb`. The package `Version` field is the same as `<version>`.

@@ -48,6 +48,231 @@ func workflowRuntimeFiles(t *testing.T) []string {
 	return paths
 }
 
+// TestWorkflowFilesHoldNoExternalAction keeps each pin in .github/actions.
+// The token of a job cannot merge a change to a workflow file.
+func TestWorkflowFilesHoldNoExternalAction(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(".github", "workflows", "*"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found %d workflow files, error = %v", len(files), err)
+	}
+	reference := regexp.MustCompile(`\$/\.github/actions/([a-z-]+)`)
+	for _, file := range files {
+		content := mustReadPath(t, file)
+		actions, _, err := parseWorkflowRuntime(content)
+		if err != nil {
+			t.Errorf("%s: %v", file, err)
+		}
+		for _, action := range actions {
+			t.Errorf("%s uses %s directly, want an action in .github/actions", file, action.name)
+		}
+		for _, match := range reference.FindAllStringSubmatch(content, -1) {
+			if _, err := os.Stat(filepath.Join(".github", "actions", match[1], "action.yml")); err != nil {
+				t.Errorf("%s uses an action that this repository does not have: %v", file, err)
+			}
+		}
+	}
+}
+
+// TestPublishingWorkflowsRestoreNoCache keeps a cache that another run can write out of a release.
+// zizmor does not follow a `$/` reference, so it cannot see these steps.
+func TestPublishingWorkflowsRestoreNoCache(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setups := make(map[string]int)
+	for _, file := range files {
+		content := mustReadPath(t, file)
+		count, err := checkPublishingCache(content)
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(file), err)
+		}
+		setups[filepath.Base(file)] = count
+	}
+	// The check goes by the folder name, so no other action may hold a cache or a Go setup.
+	actions, err := filepath.Glob(filepath.Join(".github", "actions", "*", "action.yml"))
+	if err != nil || len(actions) == 0 {
+		t.Fatalf("found %d actions, error = %v", len(actions), err)
+	}
+	hidden := regexp.MustCompile(`uses: actions/(cache|setup-go)[@/]`)
+	for _, path := range actions {
+		content, folder := mustReadPath(t, path), filepath.Base(filepath.Dir(path))
+		if match := hidden.FindStringSubmatch(content); match != nil && match[1] != folder {
+			t.Errorf("action %s holds actions/%s, which the check does not see", folder, match[1])
+		}
+		if folder == "setup-go" && !strings.Contains(content, "        cache: ${{ inputs.cache }}") {
+			t.Error("action setup-go does not pass on its cache input")
+		}
+	}
+	for _, name := range []string{"build-binaries.yml", "release.yml"} {
+		if setups[name] == 0 {
+			t.Errorf("the check found no Go setup in %s, which publishes", name)
+		}
+		content := mustReadPath(t, filepath.Join(".github", "workflows", name))
+		const disabled = "          cache: false\n"
+		for change, mutant := range map[string]string{
+			"cache: true":       strings.Replace(content, disabled, "          cache: true\n", 1),
+			"no cache input":    strings.Replace(content, disabled, "", 1),
+			"cache action":      strings.Replace(content, "    steps:\n", "    steps:\n      - uses: $/.github/actions/cache\n", 1),
+			"external action":   strings.Replace(content, "    steps:\n", "    steps:\n      - uses: actions/cache/restore@"+strings.Repeat("a", 40)+"\n", 1),
+			"external Go setup": strings.Replace(content, "    steps:\n", "    steps:\n      - uses: actions/setup-go@"+strings.Repeat("a", 40)+"\n", 1),
+		} {
+			if mutant == content {
+				t.Fatalf("%s: the change %q changed nothing", name, change)
+			}
+			if _, err := checkPublishingCache(mutant); err == nil {
+				t.Errorf("%s: the check accepted %q", name, change)
+			}
+		}
+	}
+}
+
+// checkPublishingCache returns the number of Go setups in a workflow that publishes: one that
+// runs on a tag, or that has a job with write access to the contents. Each job of it counts,
+// because one job can build what another job publishes.
+func checkPublishingCache(content string) (int, error) {
+	type permissions struct {
+		Permissions yaml.Node `yaml:"permissions"`
+	}
+	var workflow struct {
+		permissions `yaml:",inline"`
+		On          yaml.Node `yaml:"on"`
+		Jobs        map[string]struct {
+			permissions `yaml:",inline"`
+			Steps       []struct {
+				Uses string         `yaml:"uses"`
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(content), &workflow); err != nil {
+		return 0, err
+	}
+	writes := func(node yaml.Node) bool {
+		contents, ok := workflowMapValue(&node, "contents")
+		return node.Value == "write-all" || ok && contents.Value == "write"
+	}
+	publishes := writes(workflow.Permissions)
+	if push, ok := workflowMapValue(&workflow.On, "push"); ok {
+		_, tags := workflowMapValue(push, "tags")
+		publishes = publishes || tags
+	}
+	for _, job := range workflow.Jobs {
+		publishes = publishes || writes(job.Permissions)
+	}
+	if !publishes {
+		return 0, nil
+	}
+	setups := 0
+	for name, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			cache := ""
+			if value, ok := step.With["cache"]; ok {
+				cache = fmt.Sprint(value)
+			}
+			setup, err := checkStepCache(step.Uses, cache)
+			if err != nil {
+				return setups, fmt.Errorf("job %s: %w", name, err)
+			}
+			if setup {
+				setups++
+			}
+		}
+	}
+	return setups, nil
+}
+
+// checkStepCache refuses a cache action, and a Go setup that does not write out `cache: false`.
+func checkStepCache(uses, cache string) (setup bool, err error) {
+	name := strings.TrimPrefix(uses, "$/.github/")
+	name, _, _ = strings.Cut(name, "@")
+	switch {
+	case name == "actions/cache" || strings.HasPrefix(name, "actions/cache/"):
+		return false, fmt.Errorf("a workflow that publishes uses the cache action %s", uses)
+	case name != "actions/setup-go":
+		return false, nil
+	case cache != "false":
+		return true, fmt.Errorf("a workflow that publishes sets up Go with cache %q, want a written false", cache)
+	}
+	return true, nil
+}
+
+// TestDependabotMergeStartsMainWorkflows checks the job that takes the place of a push.
+// A merge with the token of a job starts no push workflow.
+func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
+	merge := mustReadPath(t, filepath.Join(".github", "workflows", "dependabot-auto-merge.yml"))
+	list := regexp.MustCompile(`(?m)^ +workflows=\(([^)]*)\)$`).FindStringSubmatch(merge)
+	paths := regexp.MustCompile(`(?m)^ +paths='([^']+)'$`).FindStringSubmatch(merge)
+	if list == nil || paths == nil {
+		t.Fatal("dependabot-auto-merge.yml has no workflow list or no path pattern")
+	}
+	buildPaths := regexp.MustCompile(paths[1])
+	started := strings.Fields(list[1])
+	var onPush []string
+	files, err := filepath.Glob(filepath.Join(".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		var workflow struct {
+			On map[string]yaml.Node `yaml:"on"`
+		}
+		if err := yaml.Unmarshal([]byte(mustReadPath(t, file)), &workflow); err != nil {
+			t.Fatal(err)
+		}
+		push, ok := workflow.On["push"]
+		if !ok {
+			continue
+		}
+		var trigger struct {
+			Branches []string `yaml:"branches"`
+			Paths    []string `yaml:"paths"`
+		}
+		if err := push.Decode(&trigger); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(trigger.Branches, "main") {
+			continue
+		}
+		name := filepath.Base(file)
+		if _, ok := workflow.On["workflow_dispatch"]; !ok {
+			t.Errorf("%s has no workflow_dispatch, so a Dependabot merge cannot start it", name)
+		}
+		if len(trigger.Paths) == 0 {
+			onPush = append(onPush, name)
+			continue
+		}
+		if name != "build-binaries.yml" {
+			t.Errorf("%s has a path filter that dependabot-auto-merge.yml does not know", name)
+			continue
+		}
+		for _, match := range regexp.MustCompile(`uses: \$/(\.github/actions/[a-z-]+)`).FindAllStringSubmatch(mustReadPath(t, file), -1) {
+			if !slices.Contains(trigger.Paths, match[1]+"/**") {
+				t.Errorf("a push that changes %s does not start %s, which uses it", match[1], name)
+			}
+		}
+		for _, glob := range trigger.Paths {
+			// The token cannot merge a workflow file. grep removes the test files.
+			if glob == "!**_test.go" || strings.HasPrefix(glob, ".github/workflows/") {
+				continue
+			}
+			if sample := strings.ReplaceAll(glob, "**", "a/b"); !buildPaths.MatchString(sample) {
+				t.Errorf("a merge that changes %s does not start %s", sample, name)
+			}
+		}
+	}
+	slices.Sort(onPush)
+	slices.Sort(started)
+	if !slices.Equal(started, onPush) {
+		t.Errorf("a Dependabot merge starts %v, a push to main starts %v", started, onPush)
+	}
+	for _, path := range []string{"docker/staging-minecraft.Dockerfile", "docs/releasing.md", ".github/actions/zizmor/action.yml"} {
+		if buildPaths.MatchString(path) {
+			t.Errorf("a merge that changes only %s starts a build", path)
+		}
+	}
+}
+
 func TestWorkflowRuntimeParserReadsCompositeActions(t *testing.T) {
 	sha := "3d3c42e5aac5ba805825da76410c181273ba90b1"
 	action := "name: test\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@" + sha + " # v7.0.1\n"

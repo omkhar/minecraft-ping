@@ -1,0 +1,19 @@
+name: Download artifact
+description: Hold the pin outside the workflow files, so that the token of a job can merge its update.
+
+inputs:
+  name:
+    description: The `name` input of actions/download-artifact.
+    required: true
+  path:
+    description: The `path` input of actions/download-artifact.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Download artifact
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}

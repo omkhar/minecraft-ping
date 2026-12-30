@@ -1,0 +1,16 @@
+name: Check out
+description: Hold the pin outside the workflow files, so that the token of a job can merge its update.
+
+inputs:
+  fetch-depth:
+    description: The `fetch-depth` input of actions/checkout.
+    default: "1"
+
+runs:
+  using: composite
+  steps:
+    - name: Check out
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: ${{ inputs.fetch-depth }}
